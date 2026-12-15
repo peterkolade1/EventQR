@@ -95,10 +95,11 @@ export async function markWhatsappShared(id: string) {
   refresh();
 }
 
-export async function emailOne(fd: FormData) {
+export async function emailOne(_: FormState, fd: FormData): Promise<FormState> {
   await requireAdmin();
-  await emailTickets([idSchema.parse(fd.get("id"))]);
+  const r = await emailTickets([idSchema.parse(fd.get("id"))]);
   refresh();
+  return r.sent ? { ok: true, message: "Emailed" } : { ok: false, message: r.error ?? "Not sent" };
 }
 
 export async function emailAllPending(): Promise<FormState> {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useTransition } from "react";
-import { addGuest, emailAllPending, importGuests, inviteValidator, markWhatsappShared, saveEvent, type FormState } from "./actions";
+import { addGuest, emailAllPending, emailOne, importGuests, inviteValidator, markWhatsappShared, saveEvent, type FormState } from "./actions";
 
 const btn = "rounded-lg bg-action px-3 py-2 text-sm font-bold text-white hover:bg-action-dark disabled:opacity-50";
 const input = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm";
@@ -92,6 +92,19 @@ export function AddGuestForm() {
         <span className="ml-3 text-xs text-slate-500">Email or phone is enough. Add both if you have them.</span>
         <Msg s={s} />
       </div>
+    </form>
+  );
+}
+
+export function EmailOneButton({ id, emailed }: { id: string; emailed: boolean }) {
+  const [s, act, pending] = useActionState(emailOne, null);
+  return (
+    <form action={act} className="flex flex-col items-start gap-1">
+      <input type="hidden" name="id" value={id} />
+      <button disabled={pending} className="rounded-md border border-slate-300 px-2 py-1 text-xs disabled:opacity-50">
+        {pending ? "Sending…" : emailed || s?.ok ? "Email ✓" : "Email"}
+      </button>
+      {s && !s.ok && <span role="alert" className="max-w-56 text-xs text-red-700">{s.message}</span>}
     </form>
   );
 }

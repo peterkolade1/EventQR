@@ -8,10 +8,13 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 
 /** Emails ticket links in batches of 100. Returns counts; never throws on per-recipient problems. */
 export async function emailTickets(ticketIds: string[]) {
-  const key = process.env.RESEND_API_KEY;
-  if (!key) return { sent: 0, skipped: ticketIds.length, error: "RESEND_API_KEY is not set" };
+  const key = process.env.RESEND_API_KEY?.trim();
+  if (!key) {
+    return { sent: 0, skipped: ticketIds.length, error: "Email isn't set up yet: add RESEND_API_KEY on the server and redeploy" };
+  }
   const resend = new Resend(key);
-  const from = process.env.EMAIL_FROM ?? "Events <onboarding@resend.dev>";
+  // Render shows env values literally, so quotes typed around the value would break the address.
+  const from = (process.env.EMAIL_FROM ?? "").trim().replace(/^["']|["']$/g, "") || "Events <onboarding@resend.dev>";
 
   const rows = await db
     .select({ t: tickets, e: events })
@@ -32,16 +35,17 @@ export async function emailTickets(ticketIds: string[]) {
           to: t.email!,
           subject: `Your ticket for ${e.name}`,
           text: `Hi ${t.attendeeName},\n\nYour ticket for ${e.name} is ready:\n${url}\n\nShow the QR code at the door. It works once, so please don't share it.`,
-          html: `<p>Hi ${esc(t.attendeeName)},</p><p>Your ticket for <b>${esc(e.name)}</b> is ready.</p><p><a href="${url}" style="background:#0f172a;color:#fff;padding:12px 18px;border-radius:8px;text-decoration:none">Open my ticket</a></p><p style="color:#64748b;font-size:13px">Show the QR code at the door. It works once, so please don't share it.</p>`,
+          html: `<p>Hi ${esc(t.attendeeName)},</p><p>Your ticket for <b>${esc(e.name)}</b> is ready.</p><p><a href="${url}" style="background:#d1410c;color:#fff;padding:12px 18px;border-radius:8px;text-decoration:none">Open my ticket</a></p><p style="color:#64748b;font-size:13px">Show the QR code at the door. It works once, so please don't share it.</p>`,
         };
       }),
     );
     if (err || !data) {
-      error = err?.message ?? "Send failed";
+      error = `Resend refused the email: ${err?.message ?? "unknown error"}`;
       continue;
     }
     sent += chunk.length;
     await db.update(tickets).set({ emailedAt: new Date() }).where(inArray(tickets.id, chunk.map((r) => r.t.id)));
   }
+  if (!sent && !error) error = "Nothing sent: the guest has no email address, or the ticket is cancelled";
   return { sent, skipped: ticketIds.length - sent, error };
 }

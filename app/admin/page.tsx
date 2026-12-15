@@ -12,8 +12,8 @@ import { whatsappLink } from "@/lib/phone";
 import { scanLog, tickets } from "@/lib/schema";
 import { listValidatorRows } from "@/lib/validators";
 import { ticketUrl } from "@/lib/ticket";
-import { removeValidator, setVoid, emailOne } from "./actions";
-import { AddGuestForm, EmailAllButton, EventForm, ImportForm, InviteForm, WhatsAppButton } from "./forms";
+import { removeValidator, setVoid } from "./actions";
+import { AddGuestForm, EmailAllButton, EmailOneButton, EventForm, ImportForm, InviteForm, WhatsAppButton } from "./forms";
 
 export const dynamic = "force-dynamic";
 
@@ -146,9 +146,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                         <td className="pr-3">
                           <div className="flex items-center gap-2">
                             <WhatsAppButton id={g.id} href={whatsappLink(g.phone, msg)} shared={!!g.whatsappSharedAt} />
-                            {g.email && (
-                              <form action={emailOne}><input type="hidden" name="id" value={g.id} /><button className={small}>{g.emailedAt ? "Email ✓" : "Email"}</button></form>
-                            )}
+                            {g.email && <EmailOneButton id={g.id} emailed={!!g.emailedAt} />}
                             <Link href={`/t/${g.token}`} target="_blank" className="text-xs underline">View QR</Link>
                           </div>
                         </td>
