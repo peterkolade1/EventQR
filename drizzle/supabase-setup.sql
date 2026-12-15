@@ -1,5 +1,5 @@
 -- Paste into Supabase > SQL Editor > Run. Same tables as drizzle/0000_init.sql, plus row-level security.
--- Use this OR `npm run db:migrate`, never both (the migration would fail on tables that already exist).
+-- Safe to re-run: it only adds what is missing. Use this OR `npm run db:migrate`, never both (the migration would fail on tables that already exist).
 
 CREATE TABLE IF NOT EXISTS events (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
@@ -35,6 +35,13 @@ CREATE TABLE IF NOT EXISTS scan_log (
   scanned_at timestamptz DEFAULT now() NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS validators (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  email text NOT NULL UNIQUE,
+  invited_by text,
+  created_at timestamptz DEFAULT now() NOT NULL
+);
+
 CREATE UNIQUE INDEX IF NOT EXISTS tickets_token_idx ON tickets (token);
 CREATE INDEX IF NOT EXISTS tickets_event_idx ON tickets (event_id);
 CREATE INDEX IF NOT EXISTS scan_log_event_idx ON scan_log (event_id, scanned_at);
@@ -45,3 +52,4 @@ CREATE INDEX IF NOT EXISTS scan_log_event_idx ON scan_log (event_id, scanned_at)
 ALTER TABLE events   ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tickets  ENABLE ROW LEVEL SECURITY;
 ALTER TABLE scan_log ENABLE ROW LEVEL SECURITY;
+ALTER TABLE validators ENABLE ROW LEVEL SECURITY;

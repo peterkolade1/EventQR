@@ -1,9 +1,9 @@
-import { UserButton } from "@clerk/nextjs";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { clerkConfigured, getAccess } from "@/lib/auth";
 import { NoAccess } from "../no-access";
 import { LogoMark } from "../brand";
+import { SignOut } from "../sign-out";
 import { getCurrentEvent, getStats } from "@/lib/event";
 import { InstallPrompt } from "./install-prompt";
 import { Scanner } from "./scanner";
@@ -20,7 +20,14 @@ export default async function ValidatePage() {
   const staff = access.staff;
 
   const event = await getCurrentEvent();
-  if (!event) return <main className="p-8">No event has been set up yet. Ask an admin.</main>;
+  if (!event) {
+    return (
+      <main className="flex flex-1 flex-col items-start gap-4 p-8">
+        <p>No event has been set up yet. Ask an admin.</p>
+        <SignOut />
+      </main>
+    );
+  }
   const stats = await getStats(event.id);
 
   return (
@@ -35,7 +42,7 @@ export default async function ValidatePage() {
         </div>
         <div className="flex items-center gap-3">
           {staff.role === "admin" && <Link href="/admin" className="text-xs underline">Admin</Link>}
-          <UserButton />
+          <SignOut dark />
         </div>
       </header>
       <InstallPrompt />

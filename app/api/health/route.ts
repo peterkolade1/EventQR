@@ -14,9 +14,9 @@ export async function GET() {
     await pool.query("select 1");
     db = true;
     const r = await pool.query(
-      "select count(*)::int as n from information_schema.tables where table_name in ('events','tickets','scan_log')",
+      "select count(*)::int as n from information_schema.tables where table_name in ('events','tickets','scan_log','validators')",
     );
-    migrated = r.rows[0].n === 3;
+    migrated = r.rows[0].n === 4;
   } catch {
     // reported below as db:false
   }

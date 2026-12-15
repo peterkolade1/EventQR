@@ -10,6 +10,7 @@ import { db } from "@/lib/db";
 import { emailTickets } from "@/lib/email";
 import { getCurrentEvent } from "@/lib/event";
 import { insertGuests, validateManualGuest } from "@/lib/guests";
+import { addValidator, removeValidatorEmail } from "@/lib/validators";
 import { events, tickets } from "@/lib/schema";
 import { appUrl } from "@/lib/ticket";
 
@@ -113,45 +114,55 @@ export async function emailAllPending(): Promise<FormState> {
   return { ok: !r.error, message: r.error ? `Sent ${r.sent}. ${r.error}` : `Emailed ${r.sent} guests` };
 }
 
-// ---- validators (stored as Clerk publicMetadata.role) ----
+// ---- validators: our own `validators` table is the record; Clerk just handles sign-in ----
 
 export async function inviteValidator(_: FormState, fd: FormData): Promise<FormState> {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const parsed = z.string().trim().toLowerCase().email().safeParse(fd.get("email"));
   if (!parsed.success) return { ok: false, message: "Enter a valid email" };
   const email = parsed.data;
+
+  // Save first, so the email is never lost even if the Clerk call below fails.
+  await addValidator(db, email, admin.email);
+  refresh();
+
   const clerk = await clerkClient();
   try {
     const existing = await clerk.users.getUserList({ emailAddress: [email] });
-    if (existing.data[0]) {
-      await clerk.users.updateUserMetadata(existing.data[0].id, { publicMetadata: { role: "validator" } });
-      refresh();
-      return { ok: true, message: `${email} already had an account and is now a validator` };
-    }
+    if (existing.data[0]) return { ok: true, message: `${email} already has an account and now has scanner access` };
     await clerk.invitations.createInvitation({
       emailAddress: email,
       publicMetadata: { role: "validator" },
       redirectUrl: `${appUrl()}/validate`,
+      ignoreExisting: true, // re-inviting someone with a pending invite just succeeds
     });
-    refresh();
-    return { ok: true, message: `Invitation sent to ${email}` };
+    return { ok: true, message: `Saved ${email} and sent the invitation` };
   } catch (e) {
-    return { ok: false, message: e instanceof Error ? e.message : "Could not invite" };
+    const why = e instanceof Error ? e.message : "unknown error";
+    return { ok: false, message: `Saved ${email}, but the invitation email could not be sent (${why}). Try again to resend.` };
   }
 }
 
 export async function removeValidator(fd: FormData) {
-  const me = await requireAdmin();
-  const userId = z.string().min(1).parse(fd.get("userId"));
-  if (userId === me.userId) return;
-  const clerk = await clerkClient();
-  await clerk.users.updateUserMetadata(userId, { publicMetadata: { role: null } });
-  refresh();
-}
-
-export async function revokeInvitation(fd: FormData) {
   await requireAdmin();
+  const email = z.string().trim().toLowerCase().email().parse(fd.get("email"));
+  await removeValidatorEmail(db, email);
+
+  // Also undo anything Clerk holds: the role from an earlier invite and any pending invitation.
   const clerk = await clerkClient();
-  await clerk.invitations.revokeInvitation(z.string().min(1).parse(fd.get("id")));
+  try {
+    const users = await clerk.users.getUserList({ emailAddress: [email] });
+    for (const u of users.data) {
+      if ((u.publicMetadata as { role?: string })?.role === "validator") {
+        await clerk.users.updateUserMetadata(u.id, { publicMetadata: { role: null } });
+      }
+    }
+    const pending = await clerk.invitations.getInvitationList({ status: "pending", limit: 100 });
+    for (const inv of pending.data.filter((i) => i.emailAddress.toLowerCase() === email)) {
+      await clerk.invitations.revokeInvitation(inv.id);
+    }
+  } catch (e) {
+    console.error("removeValidator: clerk cleanup failed", e);
+  }
   refresh();
 }

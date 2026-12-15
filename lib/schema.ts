@@ -43,5 +43,13 @@ export const scanLog = pgTable(
   (t) => [index("scan_log_event_idx").on(t.eventId, t.scannedAt)],
 );
 
+/** Door staff allowed into /validate. Our own record, so it never depends on Clerk metadata. */
+export const validators = pgTable("validators", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  email: text("email").notNull().unique(), // always stored lowercase
+  invitedBy: text("invited_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export type Ticket = typeof tickets.$inferSelect;
 export type EventRow = typeof events.$inferSelect;

@@ -1,4 +1,6 @@
 import { currentUser } from "@clerk/nextjs/server";
+import { db } from "./db";
+import { hasValidatorAccess } from "./validators";
 
 export type Role = "admin" | "validator";
 export type Staff = { userId: string; role: Role; label: string; email: string | null };
@@ -24,15 +26,19 @@ export async function getAccess(): Promise<Access> {
   const user = await currentUser();
   if (!user) return { kind: "anon" };
 
-  // Any verified address counts for the admin allow-list, not just the primary one.
-  const emails = user.emailAddresses.map((e) => e.emailAddress.toLowerCase());
-  const primary = user.primaryEmailAddress?.emailAddress?.toLowerCase() ?? emails[0] ?? null;
+  // Only verified addresses count, so nobody can claim access by typing someone else's email.
+  const verified = user.emailAddresses
+    .filter((e) => e.verification?.status === "verified")
+    .map((e) => e.emailAddress.toLowerCase());
+  const primary = user.primaryEmailAddress?.emailAddress?.toLowerCase() ?? verified[0] ?? null;
   const meta = (user.publicMetadata ?? {}) as { role?: string };
 
   let role: Role | null = null;
   const admins = adminEmails();
-  if (emails.some((e) => admins.includes(e))) role = "admin";
-  else if (meta.role === "admin" || meta.role === "validator") role = meta.role;
+  if (verified.some((e) => admins.includes(e))) role = "admin";
+  else if (meta.role === "admin") role = "admin";
+  // Validators: our own table is the source of truth; Clerk metadata still honoured for earlier invites.
+  else if (meta.role === "validator" || (await hasValidatorAccess(db, verified))) role = "validator";
   if (!role) return { kind: "denied", email: primary };
 
   const label = [user.firstName, user.lastName].filter(Boolean).join(" ") || primary || user.id;

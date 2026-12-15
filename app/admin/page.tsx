@@ -1,17 +1,18 @@
 import { clerkClient, } from "@clerk/nextjs/server";
-import { UserButton } from "@clerk/nextjs";
 import { and, asc, desc, eq, ilike, isNotNull, isNull, or, sql } from "drizzle-orm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { clerkConfigured, getAccess } from "@/lib/auth";
 import { NoAccess } from "../no-access";
 import { Logo } from "../brand";
+import { SignOut } from "../sign-out";
 import { db } from "@/lib/db";
 import { getCurrentEvent, getStats } from "@/lib/event";
 import { whatsappLink } from "@/lib/phone";
 import { scanLog, tickets } from "@/lib/schema";
+import { listValidatorRows } from "@/lib/validators";
 import { ticketUrl } from "@/lib/ticket";
-import { removeValidator, revokeInvitation, setVoid, emailOne } from "./actions";
+import { removeValidator, setVoid, emailOne } from "./actions";
 import { AddGuestForm, EmailAllButton, EventForm, ImportForm, InviteForm, WhatsAppButton } from "./forms";
 
 export const dynamic = "force-dynamic";
@@ -33,22 +34,29 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const event = await getCurrentEvent();
   const clerk = await clerkClient();
 
-  // A Clerk hiccup shouldn't take the whole admin page down: show the rest and explain.
+  // Our table is the list of record. Clerk only tells us whether each person has signed up yet,
+  // and a Clerk hiccup shouldn't take the whole admin page down.
+  const rows = await listValidatorRows(db);
   let clerkError: string | null = null;
-  let validators: Awaited<ReturnType<typeof clerk.users.getUserList>>["data"] = [];
-  let invites: Awaited<ReturnType<typeof clerk.invitations.getInvitationList>>["data"] = [];
+  const signedUp = new Set<string>();
+  const legacy: string[] = []; // invited before we kept our own list: role lives only in Clerk metadata
   try {
-    const [users, inv] = await Promise.all([
-      clerk.users.getUserList({ limit: 200 }),
-      clerk.invitations.getInvitationList({ status: "pending", limit: 100 }),
-    ]);
-    validators = users.data.filter((u) => (u.publicMetadata as { role?: string })?.role === "validator");
-    invites = inv.data;
+    const users = await clerk.users.getUserList({ limit: 200 });
+    const known = new Set(rows.map((r) => r.email));
+    for (const u of users.data) {
+      const emails = u.emailAddresses.map((e) => e.emailAddress.toLowerCase());
+      emails.forEach((e) => signedUp.add(e));
+      const isValidator = (u.publicMetadata as { role?: string })?.role === "validator";
+      if (isValidator && !emails.some((e) => known.has(e)) && emails[0]) legacy.push(emails[0]);
+    }
   } catch (e) {
     console.error("admin: clerk lookup failed", e);
     clerkError = e instanceof Error ? e.message : "Unknown Clerk error";
   }
-
+  const validatorList = [
+    ...rows.map((r) => ({ email: r.email, active: signedUp.has(r.email) })),
+    ...legacy.map((email) => ({ email, active: true })),
+  ];
   const startsAt = event?.startsAt ? event.startsAt.toISOString().slice(0, 16) : "";
 
   let guests: (typeof tickets.$inferSelect)[] = [];
@@ -82,7 +90,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         <div className="flex items-center gap-3"><Logo href="/admin" /><span className="rounded-full bg-orange-50 px-2.5 py-0.5 text-xs font-bold text-action">Admin</span></div>
         <div className="flex items-center gap-4">
           <Link href="/validate" className="text-sm underline">Open scanner</Link>
-          <UserButton />
+          <SignOut />
         </div>
       </header>
 
@@ -141,7 +149,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                             {g.email && (
                               <form action={emailOne}><input type="hidden" name="id" value={g.id} /><button className={small}>{g.emailedAt ? "Email ✓" : "Email"}</button></form>
                             )}
-                            <Link href={`/t/${g.token}`} target="_blank" className="text-xs underline">Ticket</Link>
+                            <Link href={`/t/${g.token}`} target="_blank" className="text-xs underline">View QR</Link>
                           </div>
                         </td>
                         <td>
@@ -180,23 +188,24 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       <section className={card}>
         <h2 className={h2}>Validators</h2>
         {clerkError && (
-          <p className="mb-3 rounded-lg bg-red-50 p-2 text-sm text-red-800">Couldn&apos;t load validators from Clerk: {clerkError}</p>
+          <p className="mb-3 rounded-lg bg-amber-50 p-2 text-sm text-amber-900">
+            Couldn&apos;t check sign-up status with Clerk ({clerkError}). The list below is still accurate.
+          </p>
         )}
         <InviteForm />
         <ul className="mt-4 divide-y divide-slate-100 text-sm">
-          {validators.map((u) => (
-            <li key={u.id} className="flex items-center justify-between py-2">
-              <span>{[u.firstName, u.lastName].filter(Boolean).join(" ") || u.primaryEmailAddress?.emailAddress}<span className="ml-2 text-slate-500">{u.primaryEmailAddress?.emailAddress}</span></span>
-              <form action={removeValidator}><input type="hidden" name="userId" value={u.id} /><button className={small}>Remove access</button></form>
+          {validatorList.map((v) => (
+            <li key={v.email} className="flex items-center justify-between gap-3 py-2">
+              <span className="min-w-0 truncate">{v.email}</span>
+              <span className="flex shrink-0 items-center gap-3">
+                <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${v.active ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>
+                  {v.active ? "Signed up" : "Invited"}
+                </span>
+                <form action={removeValidator}><input type="hidden" name="email" value={v.email} /><button className={small}>Remove</button></form>
+              </span>
             </li>
           ))}
-          {invites.map((i) => (
-            <li key={i.id} className="flex items-center justify-between py-2 text-slate-500">
-              <span>{i.emailAddress} (invited)</span>
-              <form action={revokeInvitation}><input type="hidden" name="id" value={i.id} /><button className={small}>Revoke</button></form>
-            </li>
-          ))}
-          {validators.length + invites.length === 0 && <li className="py-2 text-slate-500">No validators yet.</li>}
+          {validatorList.length === 0 && <li className="py-2 text-slate-500">No validators yet.</li>}
         </ul>
       </section>
     </main>
