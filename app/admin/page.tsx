@@ -3,7 +3,8 @@ import { UserButton } from "@clerk/nextjs";
 import { and, asc, desc, eq, ilike, isNotNull, isNull, or, sql } from "drizzle-orm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { clerkConfigured, getStaff } from "@/lib/auth";
+import { clerkConfigured, getAccess } from "@/lib/auth";
+import { NoAccess } from "../no-access";
 import { db } from "@/lib/db";
 import { getCurrentEvent, getStats } from "@/lib/event";
 import { whatsappLink } from "@/lib/phone";
@@ -22,19 +23,30 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   if (!clerkConfigured()) {
     return <main className="p-8">Clerk is not configured. Add the keys to <code>.env.local</code> and restart.</main>;
   }
-  const staff = await getStaff();
-  if (!staff) redirect("/sign-in");
-  if (staff.role !== "admin") redirect("/validate");
+  const access = await getAccess();
+  if (access.kind === "anon") redirect("/sign-in");
+  if (access.kind === "denied") return <NoAccess email={access.email} />;
+  if (access.staff.role !== "admin") redirect("/validate");
 
   const { q } = await searchParams;
   const event = await getCurrentEvent();
   const clerk = await clerkClient();
 
-  const [users, invites] = await Promise.all([
-    clerk.users.getUserList({ limit: 200 }),
-    clerk.invitations.getInvitationList({ status: "pending", limit: 100 }),
-  ]);
-  const validators = users.data.filter((u) => (u.publicMetadata as { role?: string })?.role === "validator");
+  // A Clerk hiccup shouldn't take the whole admin page down: show the rest and explain.
+  let clerkError: string | null = null;
+  let validators: Awaited<ReturnType<typeof clerk.users.getUserList>>["data"] = [];
+  let invites: Awaited<ReturnType<typeof clerk.invitations.getInvitationList>>["data"] = [];
+  try {
+    const [users, inv] = await Promise.all([
+      clerk.users.getUserList({ limit: 200 }),
+      clerk.invitations.getInvitationList({ status: "pending", limit: 100 }),
+    ]);
+    validators = users.data.filter((u) => (u.publicMetadata as { role?: string })?.role === "validator");
+    invites = inv.data;
+  } catch (e) {
+    console.error("admin: clerk lookup failed", e);
+    clerkError = e instanceof Error ? e.message : "Unknown Clerk error";
+  }
 
   const startsAt = event?.startsAt ? event.startsAt.toISOString().slice(0, 16) : "";
 
@@ -161,6 +173,9 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
 
       <section className={card}>
         <h2 className={h2}>Validators</h2>
+        {clerkError && (
+          <p className="mb-3 rounded-lg bg-red-50 p-2 text-sm text-red-800">Couldn&apos;t load validators from Clerk: {clerkError}</p>
+        )}
         <InviteForm />
         <ul className="mt-4 divide-y divide-slate-100 text-sm">
           {validators.map((u) => (
@@ -169,13 +184,13 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
               <form action={removeValidator}><input type="hidden" name="userId" value={u.id} /><button className={small}>Remove access</button></form>
             </li>
           ))}
-          {invites.data.map((i) => (
+          {invites.map((i) => (
             <li key={i.id} className="flex items-center justify-between py-2 text-slate-500">
               <span>{i.emailAddress} (invited)</span>
               <form action={revokeInvitation}><input type="hidden" name="id" value={i.id} /><button className={small}>Revoke</button></form>
             </li>
           ))}
-          {validators.length + invites.data.length === 0 && <li className="py-2 text-slate-500">No validators yet.</li>}
+          {validators.length + invites.length === 0 && <li className="py-2 text-slate-500">No validators yet.</li>}
         </ul>
       </section>
     </main>

@@ -61,3 +61,13 @@ Until Google approves your issuer for production ("publishing access"), only Goo
 test users can save passes. Apply from the console before the event.
 Event, venue and guest names are cut at 32 characters to keep the link under Google's 1800-character limit.
 Like Apple passes, Google passes are static after saving; the scanner remains the source of truth.
+
+## Smoke test a deployment
+
+```bash
+scripts/smoke.sh https://your-app.onrender.com [TICKET_TOKEN]
+```
+
+Read-only. Checks `/api/health` (database, migrations, Clerk keys, admin emails), public pages, that staff
+routes aren't open to anonymous visitors, and, with a token, the ticket page, PDF and wallet routes.
+`/api/health` returns booleans only, never secret values.

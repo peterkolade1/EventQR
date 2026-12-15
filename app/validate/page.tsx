@@ -1,7 +1,8 @@
 import { UserButton } from "@clerk/nextjs";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { clerkConfigured, getStaff } from "@/lib/auth";
+import { clerkConfigured, getAccess } from "@/lib/auth";
+import { NoAccess } from "../no-access";
 import { getCurrentEvent, getStats } from "@/lib/event";
 import { InstallPrompt } from "./install-prompt";
 import { Scanner } from "./scanner";
@@ -12,8 +13,10 @@ export default async function ValidatePage() {
   if (!clerkConfigured()) {
     return <main className="p-8">Clerk is not configured. Add the keys to <code>.env.local</code> and restart.</main>;
   }
-  const staff = await getStaff();
-  if (!staff) redirect("/sign-in");
+  const access = await getAccess();
+  if (access.kind === "anon") redirect("/sign-in");
+  if (access.kind === "denied") return <NoAccess email={access.email} />;
+  const staff = access.staff;
 
   const event = await getCurrentEvent();
   if (!event) return <main className="p-8">No event has been set up yet. Ask an admin.</main>;
