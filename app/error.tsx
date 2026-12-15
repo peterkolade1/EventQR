@@ -8,7 +8,7 @@ export default function Error({ error, reset }: { error: Error & { digest?: stri
         Try again. If it keeps happening, check <code>/api/health</code> and the server logs
         {error.digest ? <> for error <code>{error.digest}</code></> : null}.
       </p>
-      <button onClick={reset} className="rounded-xl bg-slate-900 px-4 py-3 font-medium text-white">Try again</button>
+      <button onClick={reset} className="rounded-xl bg-action px-4 py-3 font-medium text-white">Try again</button>
     </main>
   );
 }

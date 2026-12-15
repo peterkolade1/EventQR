@@ -1,10 +1,41 @@
 @import "tailwindcss";
 
+/* Brand palette. --color-action is the accessible orange for buttons carrying white text. */
 @theme inline {
-  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
+  --font-sans: "Satoshi", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --color-brand: #f05537;
+  --color-action: #d1410c;
+  --color-action-dark: #a93400;
+  --color-ink: #39364f;
+  --color-ink-deep: #1e0a3c;
+  --color-sand: #faf8f5;
 }
 
-/* Tickets and the scanner are designed light/dark explicitly; don't follow the OS scheme. */
 :root {
   color-scheme: light;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-feature-settings: "ss01";
+}
+
+@layer base {
+  h1, h2, h3 {
+    letter-spacing: -0.02em;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lift {
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  }
+  .lift:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 12px 28px -12px rgb(30 10 60 / 0.25);
+  }
 }

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { clerkConfigured, getAccess } from "@/lib/auth";
 import { NoAccess } from "../no-access";
+import { LogoMark } from "../brand";
 import { getCurrentEvent, getStats } from "@/lib/event";
 import { InstallPrompt } from "./install-prompt";
 import { Scanner } from "./scanner";
@@ -25,9 +26,12 @@ export default async function ValidatePage() {
   return (
     <main className="flex min-h-dvh flex-col bg-slate-900 text-white">
       <header className="flex items-center justify-between p-3">
-        <div>
-          <p className="text-sm font-medium">{event.name}</p>
-          <p className="text-xs text-slate-400">{staff.label}</p>
+        <div className="flex items-center gap-3">
+          <LogoMark size={36} />
+          <div>
+            <p className="text-sm font-bold">{event.name}</p>
+            <p className="text-xs text-slate-400">{staff.label}</p>
+          </div>
         </div>
         <div className="flex items-center gap-3">
           {staff.role === "admin" && <Link href="/admin" className="text-xs underline">Admin</Link>}

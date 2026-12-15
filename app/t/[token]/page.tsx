@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
+import { LogoMark } from "../../brand";
 import { appleConfig } from "@/lib/wallet/apple";
 import { googleConfig } from "@/lib/wallet/google";
 import type { Metadata } from "next";
@@ -23,8 +24,8 @@ export default async function TicketPage({ params }: { params: Promise<{ token: 
 
   return (
     <main className="mx-auto flex w-full max-w-sm flex-1 flex-col gap-5 p-5">
-      <header className="rounded-2xl bg-slate-900 p-5 text-white">
-        <p className="text-xs uppercase tracking-widest text-slate-400">Admit one</p>
+      <header className="rounded-2xl bg-ink-deep p-5 text-white">
+        <div className="flex items-center justify-between"><p className="text-xs uppercase tracking-widest text-slate-400">Admit one</p><LogoMark size={28} /></div>
         <h1 className="mt-1 text-2xl font-semibold">{event.name}</h1>
         {event.venue && <p className="mt-1 text-sm text-slate-300">{event.venue}</p>}
         {event.startsAt && (
@@ -69,7 +70,7 @@ export default async function TicketPage({ params }: { params: Promise<{ token: 
       {!inactive && (
         <a
           href={`/t/${token}/pdf`}
-          className="rounded-xl bg-slate-900 px-4 py-3 text-center font-medium text-white"
+          className="rounded-xl bg-action px-4 py-3 text-center font-bold text-white"
         >
           Download PDF
         </a>

@@ -10,7 +10,7 @@ export function NoAccess({ email }: { email: string | null }) {
         Ask an admin to invite this email, or sign in with a different account.
       </p>
       <SignOutButton redirectUrl="/sign-in">
-        <button className="rounded-xl bg-slate-900 px-4 py-3 font-medium text-white">Sign out</button>
+        <button className="rounded-xl bg-action px-4 py-3 font-medium text-white">Sign out</button>
       </SignOutButton>
     </main>
   );

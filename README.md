@@ -71,3 +71,10 @@ scripts/smoke.sh https://your-app.onrender.com [TICKET_TOKEN]
 Read-only. Checks `/api/health` (database, migrations, Clerk keys, admin emails), public pages, that staff
 routes aren't open to anonymous visitors, and, with a token, the ticket page, PDF and wallet routes.
 `/api/health` returns booleans only, never secret values.
+
+## Branding
+
+Satoshi is loaded from Fontshare's CDN (free for commercial use) in `app/layout.tsx`. The app icon is one glyph
+rendered everywhere (favicon, iOS home screen, Android maskable, Apple Wallet pass, Google Wallet logo):
+edit `scripts/make-icons.mjs` and run `node scripts/make-icons.mjs` to regenerate them all.
+Landing-page photos live in `public/images/`.

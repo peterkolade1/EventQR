@@ -39,6 +39,8 @@ check "manifest"                200 "$BASE/manifest.webmanifest"
 check "service worker"          200 "$BASE/sw.js"
 check "icon 192"                200 "$BASE/icon-192.png"
 check "icon 512"                200 "$BASE/icon-512.png"
+check "maskable icon"           200 "$BASE/icon-maskable-512.png"
+check "apple touch icon"        200 "$BASE/apple-icon.png"
 check "unknown ticket -> 404"   404 "$BASE/t/AAAAAAAAAAAAAAAAAAAAAA"
 
 echo "Staff routes must not be public"

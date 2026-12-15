@@ -5,6 +5,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { clerkConfigured, getAccess } from "@/lib/auth";
 import { NoAccess } from "../no-access";
+import { Logo } from "../brand";
 import { db } from "@/lib/db";
 import { getCurrentEvent, getStats } from "@/lib/event";
 import { whatsappLink } from "@/lib/phone";
@@ -78,7 +79,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   return (
     <main className="mx-auto w-full max-w-5xl space-y-5 p-4 sm:p-6">
       <header className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">Admin</h1>
+        <div className="flex items-center gap-3"><Logo href="/admin" /><span className="rounded-full bg-orange-50 px-2.5 py-0.5 text-xs font-bold text-action">Admin</span></div>
         <div className="flex items-center gap-4">
           <Link href="/validate" className="text-sm underline">Open scanner</Link>
           <UserButton />
