@@ -12,7 +12,7 @@ import { whatsappLink } from "@/lib/phone";
 import { scanLog, tickets } from "@/lib/schema";
 import { ticketUrl } from "@/lib/ticket";
 import { removeValidator, revokeInvitation, setVoid, emailOne } from "./actions";
-import { EmailAllButton, EventForm, ImportForm, InviteForm, WhatsAppButton } from "./forms";
+import { AddGuestForm, EmailAllButton, EventForm, ImportForm, InviteForm, WhatsAppButton } from "./forms";
 
 export const dynamic = "force-dynamic";
 
@@ -103,7 +103,12 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           </section>
 
           <section className={card}>
-            <h2 className={h2}>Guest list</h2>
+            <h2 className={h2}>Add a guest</h2>
+            <AddGuestForm />
+          </section>
+
+          <section className={card}>
+            <h2 className={h2}>Import a guest list</h2>
             <ImportForm />
           </section>
 

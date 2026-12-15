@@ -1,9 +1,9 @@
 "use client";
 
 import { useActionState, useTransition } from "react";
-import { emailAllPending, importGuests, inviteValidator, markWhatsappShared, saveEvent, type FormState } from "./actions";
+import { addGuest, emailAllPending, importGuests, inviteValidator, markWhatsappShared, saveEvent, type FormState } from "./actions";
 
-const btn = "rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white disabled:opacity-50";
+const btn = "rounded-lg bg-action px-3 py-2 text-sm font-bold text-white hover:bg-action-dark disabled:opacity-50";
 const input = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm";
 
 function Msg({ s }: { s: FormState }) {
@@ -75,5 +75,23 @@ export function WhatsAppButton({ id, href, shared }: { id: string; href: string 
     >
       {shared ? "WhatsApp ✓" : "WhatsApp"}
     </a>
+  );
+}
+
+export function AddGuestForm() {
+  const [s, act, pending] = useActionState(addGuest, null);
+  // React resets the form after every action; keep what was typed when the add was rejected.
+  const v = s && !s.ok ? s.values : undefined;
+  return (
+    <form action={act} key={s?.ok ? "ok" : "retry"} className="grid gap-3 sm:grid-cols-3">
+      <label className="text-sm">Name<input name="name" required defaultValue={v?.name} autoComplete="off" className={input} /></label>
+      <label className="text-sm">Email<input name="email" type="email" defaultValue={v?.email} autoComplete="off" className={input} /></label>
+      <label className="text-sm">Phone (with country code)<input name="phone" type="tel" defaultValue={v?.phone} placeholder="+234 803 123 4567" autoComplete="off" className={input} /></label>
+      <div className="sm:col-span-3">
+        <button className={btn} disabled={pending}>{pending ? "Adding…" : "Add guest"}</button>
+        <span className="ml-3 text-xs text-slate-500">Email or phone is enough. Add both if you have them.</span>
+        <Msg s={s} />
+      </div>
+    </form>
   );
 }

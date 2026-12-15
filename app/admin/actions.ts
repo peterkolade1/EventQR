@@ -9,10 +9,9 @@ import { parseGuestCsv } from "@/lib/csv";
 import { db } from "@/lib/db";
 import { emailTickets } from "@/lib/email";
 import { getCurrentEvent } from "@/lib/event";
-import { toWhatsappNumber } from "@/lib/phone";
+import { insertGuests, validateManualGuest } from "@/lib/guests";
 import { events, tickets } from "@/lib/schema";
 import { appUrl } from "@/lib/ticket";
-import { newToken } from "@/lib/tokens";
 
 export type FormState = { ok: boolean; message: string } | null;
 
@@ -48,30 +47,33 @@ export async function importGuests(_: FormState, fd: FormData): Promise<FormStat
   if (file.size > 2_000_000) return { ok: false, message: "File too large (2 MB max)" };
 
   const { guests, errors } = parseGuestCsv(await file.text());
-  const existing = await db.select({ email: tickets.email, phone: tickets.phone }).from(tickets).where(eq(tickets.eventId, event.id));
-  const seenEmail = new Set(existing.map((r) => r.email).filter(Boolean));
-  const seenPhone = new Set(existing.map((r) => toWhatsappNumber(r.phone)).filter(Boolean));
-
-  const fresh: (typeof tickets.$inferInsert)[] = [];
-  let dupes = 0;
-  for (const g of guests) {
-    const ph = toWhatsappNumber(g.phone);
-    if ((g.email && seenEmail.has(g.email)) || (ph && seenPhone.has(ph))) {
-      dupes++;
-      continue;
-    }
-    if (g.email) seenEmail.add(g.email);
-    if (ph) seenPhone.add(ph);
-    fresh.push({ eventId: event.id, token: newToken(), attendeeName: g.name, email: g.email, phone: g.phone });
-  }
-  for (let i = 0; i < fresh.length; i += 500) await db.insert(tickets).values(fresh.slice(i, i + 500));
+  const { created, duplicates } = await insertGuests(db, event.id, guests);
   refresh();
 
   const bad = errors.slice(0, 5).map((e) => `line ${e.line}: ${e.reason}`).join("; ");
   return {
     ok: errors.length === 0,
-    message: `${fresh.length} tickets created, ${dupes} duplicates skipped, ${errors.length} rows rejected${bad ? ` (${bad}${errors.length > 5 ? "…" : ""})` : ""}`,
+    message: `${created} tickets created, ${duplicates} duplicates skipped, ${errors.length} rows rejected${bad ? ` (${bad}${errors.length > 5 ? "…" : ""})` : ""}`,
   };
+}
+
+export type AddGuestState = { ok: boolean; message: string; values?: { name: string; email: string; phone: string } } | null;
+
+export async function addGuest(_: AddGuestState, fd: FormData): Promise<AddGuestState> {
+  await requireAdmin();
+  const values = {
+    name: String(fd.get("name") ?? ""),
+    email: String(fd.get("email") ?? ""),
+    phone: String(fd.get("phone") ?? ""),
+  };
+  const event = await getCurrentEvent();
+  if (!event) return { ok: false, message: "Create the event first", values };
+  const v = validateManualGuest(values);
+  if (!v.ok) return { ok: false, message: v.error, values };
+  const { created } = await insertGuests(db, event.id, [v.guest]);
+  if (!created) return { ok: false, message: "That email or phone is already on the guest list", values };
+  refresh();
+  return { ok: true, message: `Added ${v.guest.name}. Share their ticket from the list below.` };
 }
 
 const idSchema = z.string().uuid();
