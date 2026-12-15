@@ -11,7 +11,13 @@ const configured = Boolean(
 // (getStaff() returns null, so pages show "not configured" and the API returns 401).
 const handler = configured
   ? clerkMiddleware(async (auth, req) => {
-      if (isProtected(req)) await auth.protect();
+      if (!isProtected(req)) return;
+      // API callers (the scanner's fetch) need a real 401, not a redirect to an HTML sign-in page.
+      if (req.nextUrl.pathname.startsWith("/api/")) {
+        if (!(await auth()).userId) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+        return;
+      }
+      await auth.protect();
     })
   : () => NextResponse.next();
 
