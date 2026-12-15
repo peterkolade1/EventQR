@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { clerkConfigured, getStaff } from "@/lib/auth";
 import { getCurrentEvent, getStats } from "@/lib/event";
+import { InstallPrompt } from "./install-prompt";
 import { Scanner } from "./scanner";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +31,7 @@ export default async function ValidatePage() {
           <UserButton />
         </div>
       </header>
+      <InstallPrompt />
       <Scanner initial={stats} />
     </main>
   );
