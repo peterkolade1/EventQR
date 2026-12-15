@@ -1,0 +1,36 @@
+import { UserButton } from "@clerk/nextjs";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { clerkConfigured, getStaff } from "@/lib/auth";
+import { getCurrentEvent, getStats } from "@/lib/event";
+import { Scanner } from "./scanner";
+
+export const dynamic = "force-dynamic";
+
+export default async function ValidatePage() {
+  if (!clerkConfigured()) {
+    return <main className="p-8">Clerk is not configured. Add the keys to <code>.env.local</code> and restart.</main>;
+  }
+  const staff = await getStaff();
+  if (!staff) redirect("/sign-in");
+
+  const event = await getCurrentEvent();
+  if (!event) return <main className="p-8">No event has been set up yet. Ask an admin.</main>;
+  const stats = await getStats(event.id);
+
+  return (
+    <main className="flex min-h-dvh flex-col bg-slate-900 text-white">
+      <header className="flex items-center justify-between p-3">
+        <div>
+          <p className="text-sm font-medium">{event.name}</p>
+          <p className="text-xs text-slate-400">{staff.label}</p>
+        </div>
+        <div className="flex items-center gap-3">
+          {staff.role === "admin" && <Link href="/admin" className="text-xs underline">Admin</Link>}
+          <UserButton />
+        </div>
+      </header>
+      <Scanner initial={stats} />
+    </main>
+  );
+}

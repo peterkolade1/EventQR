@@ -1,36 +1,63 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Event Tickets
 
-## Getting Started
+Guest-list ticketing with single-use QR codes, a PWA door scanner, and an admin area.
+Next.js 16, Clerk, Postgres (Drizzle), Resend (optional).
 
-First, run the development server:
+## Setup
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+1. `cp .env.example .env.local` and fill it in (`DATABASE_URL`, Clerk keys, `ADMIN_EMAILS`, `DEFAULT_COUNTRY_CODE`).
+2. Clerk dashboard: set sign-up to **Restricted** (invitation only). Admins are the emails in `ADMIN_EMAILS`;
+   validators are invited from `/admin` and get `publicMetadata.role = "validator"`.
+3. `npm run db:push` to create tables, then `npm run dev`.
+4. `/admin`: create the event, import the guest CSV (`name,email,phone`), share tickets via WhatsApp or email.
+5. Validators open `/validate` on their phone and use "Add to Home Screen".
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## How single entry is enforced
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+`lib/scan.ts` flips `valid -> used` in one atomic `UPDATE ... WHERE status='valid'`, so two doors scanning the
+same ticket at the same instant can never both succeed (covered by a 25-way concurrency test). Every attempt is
+written to `scan_log`. The scanner always asks the server; nothing is decided offline.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Not built yet
 
-## Learn More
+Per-event validator assignment, multi-event switching.
 
-To learn more about Next.js, take a look at the following resources:
+## Tests
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+`npm test` (needs `DATABASE_URL`; creates and removes its own events).
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Apple Wallet
 
-## Deploy on Vercel
+Guests on Apple devices see **Add to Apple Wallet** on their ticket page (`/t/<token>/wallet/apple`). The pass
+carries the same QR as the PDF, so the scanner needs no changes. It stays hidden until all `APPLE_*` vars are set.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+1. developer.apple.com > Certificates, IDs & Profiles > Identifiers > **Pass Type IDs**: create `pass.<your.domain>.tickets`,
+   then create its certificate (CSR from Keychain Access) and install it.
+2. Keychain Access: export that certificate + private key as `pass.p12`.
+3. Download **Apple WWDR G4** from apple.com/certificateauthority.
+4. `scripts/apple-certs.sh pass.p12 AppleWWDRCAG4.cer` writes `apple-wallet.env`. Paste into Render, delete the file.
+5. Replace `wallet-assets/icon*.png` (29/58/87 px) and optionally add `logo.png` / `logo@2x.png`.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Limits: passes are static. Voiding a ticket or scanning it does not change a pass already in someone's wallet
+(that needs Apple's pass web service, not built). The scanner is the source of truth, so a stale pass is harmless.
+
+## Deploying on Render
+
+`render.yaml` defines the web service and Postgres. Migrations run before each deploy (`npm run db:migrate`).
+Set `NEXT_PUBLIC_APP_URL` to the final https URL **before** issuing tickets: it is baked into every QR and pass.
+
+## Google Wallet
+
+Non-Apple devices see **Add to Google Wallet** (`/t/<token>/wallet/google`), which redirects to a signed
+`pay.google.com/gp/v/save/<jwt>` link. The class and object ride inside the JWT, so there are no API calls and
+nothing to pre-create. The QR is the same ticket URL as the PDF and Apple pass.
+
+1. pay.google.com/business/console: create an **Issuer account**, copy the Issuer ID.
+2. Google Cloud: create a project, enable the **Google Wallet API**, create a service account and a JSON key.
+3. In the Wallet console > Google Wallet API > **Manage**, add the service account's email as a user.
+4. Render env: `GOOGLE_WALLET_ISSUER_ID`, and `GOOGLE_WALLET_SERVICE_ACCOUNT` = `base64 -i key.json | tr -d '\n'`.
+
+Until Google approves your issuer for production ("publishing access"), only Google accounts you list as
+test users can save passes. Apply from the console before the event.
+Event, venue and guest names are cut at 32 characters to keep the link under Google's 1800-character limit.
+Like Apple passes, Google passes are static after saving; the scanner remains the source of truth.
