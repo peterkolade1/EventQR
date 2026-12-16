@@ -1,11 +1,20 @@
 import { desc, eq, sql } from "drizzle-orm";
 import { db } from "./db";
+import { pickDefaultEvent } from "./event-pick";
 import { events, tickets } from "./schema";
 
-/** Single-event for now: the most recently created event is "the" event. */
-export async function getCurrentEvent() {
-  const [e] = await db.select().from(events).orderBy(desc(events.createdAt)).limit(1);
-  return e ?? null;
+export async function listEvents() {
+  return db.select().from(events).orderBy(desc(events.createdAt));
+}
+
+/**
+ * The event with this id, or the default one when no id is given.
+ * An id that doesn't exist returns null, so writes never land on a different event by accident.
+ */
+export async function getEvent(id?: string | null) {
+  const list = await listEvents();
+  if (id) return list.find((e) => e.id === id) ?? null;
+  return pickDefaultEvent(list);
 }
 
 export async function getStats(eventId: string) {

@@ -20,7 +20,7 @@ const STYLE: Record<Outcome["result"], { bg: string; title: string }> = {
   error: { bg: "bg-slate-600", title: "Couldn't check" },
 };
 
-export function Scanner({ initial }: { initial: Stats }) {
+export function Scanner({ eventId, initial }: { eventId: string; initial: Stats }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const scannerRef = useRef<import("qr-scanner").default | null>(null);
   const busy = useRef(false);
@@ -46,7 +46,7 @@ export function Scanner({ initial }: { initial: Stats }) {
       const res = await fetch("/api/scan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code }),
+        body: JSON.stringify({ code, eventId }),
       });
       if (res.status === 401) o = { result: "error", message: "Signed out. Reload and sign in again." };
       else if (!res.ok) o = { result: "error", message: "Server error. Try again." };
@@ -62,7 +62,7 @@ export function Scanner({ initial }: { initial: Stats }) {
     navigator.vibrate?.(o.result === "ok" ? 80 : [120, 60, 120]);
     // Success clears itself so the queue keeps moving; anything else needs a deliberate tap.
     if (o.result === "ok") dismissTimer.current = setTimeout(resume, 1800);
-  }, [resume]);
+  }, [resume, eventId]);
 
   useEffect(() => {
     let cancelled = false;

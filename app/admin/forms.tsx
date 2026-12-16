@@ -11,22 +11,24 @@ function Msg({ s }: { s: FormState }) {
   return <p className={`mt-2 text-sm ${s.ok ? "text-emerald-700" : "text-red-700"}`} role="status">{s.message}</p>;
 }
 
-export function EventForm({ defaults }: { defaults: { name: string; venue: string; startsAt: string } }) {
+export function EventForm({ eventId, defaults }: { eventId: string; defaults: { name: string; venue: string; startsAt: string } }) {
   const [s, act, pending] = useActionState(saveEvent, null);
   return (
     <form action={act} className="grid gap-3 sm:grid-cols-3">
+      <input type="hidden" name="eventId" value={eventId} />
       <label className="text-sm">Name<input name="name" required defaultValue={defaults.name} className={input} /></label>
       <label className="text-sm">Venue<input name="venue" defaultValue={defaults.venue} className={input} /></label>
       <label className="text-sm">Starts (UTC)<input name="startsAt" type="datetime-local" defaultValue={defaults.startsAt} className={input} /></label>
-      <div className="sm:col-span-3"><button className={btn} disabled={pending}>{pending ? "Saving…" : "Save event"}</button><Msg s={s} /></div>
+      <div className="sm:col-span-3"><button className={btn} disabled={pending}>{pending ? "Saving…" : eventId ? "Save event" : "Create event"}</button><Msg s={s} /></div>
     </form>
   );
 }
 
-export function ImportForm() {
+export function ImportForm({ eventId }: { eventId: string }) {
   const [s, act, pending] = useActionState(importGuests, null);
   return (
     <form action={act}>
+      <input type="hidden" name="eventId" value={eventId} />
       <div className="flex flex-wrap items-center gap-3">
         <input type="file" name="file" accept=".csv,text/csv" required className="text-sm" />
         <button className={btn} disabled={pending}>{pending ? "Importing…" : "Import guest list"}</button>
@@ -50,8 +52,8 @@ export function InviteForm() {
   );
 }
 
-export function EmailAllButton({ pending: count }: { pending: number }) {
-  const [s, act, pending] = useActionState(async () => emailAllPending(), null);
+export function EmailAllButton({ eventId, pending: count }: { eventId: string; pending: number }) {
+  const [s, act, pending] = useActionState(async () => emailAllPending(eventId), null);
   return (
     <form action={act}>
       <button className={btn} disabled={pending || count === 0}>
@@ -78,12 +80,13 @@ export function WhatsAppButton({ id, href, shared }: { id: string; href: string 
   );
 }
 
-export function AddGuestForm() {
+export function AddGuestForm({ eventId }: { eventId: string }) {
   const [s, act, pending] = useActionState(addGuest, null);
   // React resets the form after every action; keep what was typed when the add was rejected.
   const v = s && !s.ok ? s.values : undefined;
   return (
     <form action={act} key={s?.ok ? "ok" : "retry"} className="grid gap-3 sm:grid-cols-3">
+      <input type="hidden" name="eventId" value={eventId} />
       <label className="text-sm">Name<input name="name" required defaultValue={v?.name} autoComplete="off" className={input} /></label>
       <label className="text-sm">Email<input name="email" type="email" defaultValue={v?.email} autoComplete="off" className={input} /></label>
       <label className="text-sm">Phone (with country code)<input name="phone" type="tel" defaultValue={v?.phone} placeholder="+234 803 123 4567" autoComplete="off" className={input} /></label>

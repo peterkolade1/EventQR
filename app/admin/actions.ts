@@ -3,12 +3,13 @@
 import { clerkClient } from "@clerk/nextjs/server";
 import { and, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getStaff } from "@/lib/auth";
 import { parseGuestCsv } from "@/lib/csv";
 import { db } from "@/lib/db";
 import { emailTickets } from "@/lib/email";
-import { getCurrentEvent } from "@/lib/event";
+import { getEvent } from "@/lib/event";
 import { insertGuests, validateManualGuest } from "@/lib/guests";
 import { addValidator, removeValidatorEmail } from "@/lib/validators";
 import { events, tickets } from "@/lib/schema";
@@ -31,18 +32,27 @@ export async function saveEvent(_: FormState, fd: FormData): Promise<FormState> 
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0].message };
   const startsAt = parsed.data.startsAt ? new Date(parsed.data.startsAt + "Z") : null;
   if (startsAt && Number.isNaN(startsAt.getTime())) return { ok: false, message: "Invalid date" };
-  const current = await getCurrentEvent();
   const values = { name: parsed.data.name, venue: parsed.data.venue, startsAt };
-  if (current) await db.update(events).set(values).where(eq(events.id, current.id));
-  else await db.insert(events).values(values);
+  const id = String(fd.get("eventId") ?? "");
+  if (!id) {
+    const [created] = await db.insert(events).values(values).returning({ id: events.id });
+    refresh();
+    redirect(`/admin?event=${created.id}`);
+  }
+  const current = await getEvent(id);
+  if (!current) return { ok: false, message: "That event no longer exists" };
+  await db.update(events).set(values).where(eq(events.id, current.id));
   refresh();
   return { ok: true, message: "Event saved" };
 }
 
+// Every form names the event it was shown for, so guests can't land on a different one.
+const eventFrom = (fd: FormData) => getEvent(String(fd.get("eventId") ?? "") || "missing");
+
 export async function importGuests(_: FormState, fd: FormData): Promise<FormState> {
   await requireAdmin();
-  const event = await getCurrentEvent();
-  if (!event) return { ok: false, message: "Create the event first" };
+  const event = await eventFrom(fd);
+  if (!event) return { ok: false, message: "Choose or create an event first" };
   const file = fd.get("file");
   if (!(file instanceof File) || file.size === 0) return { ok: false, message: "Choose a CSV file" };
   if (file.size > 2_000_000) return { ok: false, message: "File too large (2 MB max)" };
@@ -67,8 +77,8 @@ export async function addGuest(_: AddGuestState, fd: FormData): Promise<AddGuest
     email: String(fd.get("email") ?? ""),
     phone: String(fd.get("phone") ?? ""),
   };
-  const event = await getCurrentEvent();
-  if (!event) return { ok: false, message: "Create the event first", values };
+  const event = await eventFrom(fd);
+  if (!event) return { ok: false, message: "Choose or create an event first", values };
   const v = validateManualGuest(values);
   if (!v.ok) return { ok: false, message: v.error, values };
   const { created } = await insertGuests(db, event.id, [v.guest]);
@@ -102,9 +112,9 @@ export async function emailOne(_: FormState, fd: FormData): Promise<FormState> {
   return r.sent ? { ok: true, message: "Emailed" } : { ok: false, message: r.error ?? "Not sent" };
 }
 
-export async function emailAllPending(): Promise<FormState> {
+export async function emailAllPending(eventId: string): Promise<FormState> {
   await requireAdmin();
-  const event = await getCurrentEvent();
+  const event = await getEvent(idSchema.parse(eventId));
   if (!event) return { ok: false, message: "No event" };
   const pending = await db
     .select({ id: tickets.id })

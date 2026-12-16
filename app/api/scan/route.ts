@@ -2,13 +2,13 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getStaff } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { getCurrentEvent, getStats } from "@/lib/event";
+import { getEvent, getStats } from "@/lib/event";
 import { scanTicket } from "@/lib/scan";
 import { extractToken } from "@/lib/tokens";
 
 export const dynamic = "force-dynamic";
 
-const body = z.object({ code: z.string().min(1).max(500) });
+const body = z.object({ code: z.string().min(1).max(500), eventId: z.string().uuid().optional() });
 
 export async function POST(req: Request) {
   const staff = await getStaff();
@@ -17,7 +17,8 @@ export async function POST(req: Request) {
   const parsed = body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "bad_request" }, { status: 400 });
 
-  const event = await getCurrentEvent();
+  // The scanner names the event on its screen, so tickets are checked against that one.
+  const event = await getEvent(parsed.data.eventId);
   if (!event) return NextResponse.json({ error: "no_event" }, { status: 409 });
 
   const token = extractToken(parsed.data.code);

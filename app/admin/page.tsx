@@ -7,7 +7,8 @@ import { NoAccess } from "../no-access";
 import { Logo } from "../brand";
 import { SignOut } from "../sign-out";
 import { db } from "@/lib/db";
-import { getCurrentEvent, getStats } from "@/lib/event";
+import { getStats, listEvents } from "@/lib/event";
+import { pickDefaultEvent } from "@/lib/event-pick";
 import { whatsappLink } from "@/lib/phone";
 import { scanLog, tickets } from "@/lib/schema";
 import { listValidatorRows } from "@/lib/validators";
@@ -21,7 +22,7 @@ const card = "rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200";
 const h2 = "mb-3 text-base font-semibold";
 const small = "rounded-md border border-slate-300 px-2 py-1 text-xs";
 
-export default async function AdminPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+export default async function AdminPage({ searchParams }: { searchParams: Promise<{ q?: string; event?: string; new?: string }> }) {
   if (!clerkConfigured()) {
     return <main className="p-8">Clerk is not configured. Add the keys to <code>.env.local</code> and restart.</main>;
   }
@@ -30,8 +31,10 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   if (access.kind === "denied") return <NoAccess email={access.email} />;
   if (access.staff.role !== "admin") redirect("/validate");
 
-  const { q } = await searchParams;
-  const event = await getCurrentEvent();
+  const { q, event: eventId, new: isNew } = await searchParams;
+  const allEvents = await listEvents();
+  // ?new=1 shows a blank form; otherwise the chosen event, falling back to the default one.
+  const event = isNew ? null : (allEvents.find((e) => e.id === eventId) ?? pickDefaultEvent(allEvents));
   const clerk = await clerkClient();
 
   // Our table is the list of record. Clerk only tells us whether each person has signed up yet,
@@ -89,14 +92,34 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       <header className="flex items-center justify-between">
         <div className="flex items-center gap-3"><Logo href="/admin" /><span className="rounded-full bg-orange-50 px-2.5 py-0.5 text-xs font-bold text-action">Admin</span></div>
         <div className="flex items-center gap-4">
-          <Link href="/validate" className="text-sm underline">Open scanner</Link>
+          <Link href={event ? `/validate?event=${event.id}` : "/validate"} className="text-sm underline">Open scanner</Link>
           <SignOut />
         </div>
       </header>
 
+      <nav aria-label="Events" className="flex flex-wrap items-center gap-2">
+        {allEvents.map((e) => (
+          <Link
+            key={e.id}
+            href={`/admin?event=${e.id}`}
+            aria-current={e.id === event?.id ? "page" : undefined}
+            className={`rounded-full px-3 py-1.5 text-sm font-bold ring-1 ${e.id === event?.id ? "bg-action text-white ring-action" : "bg-white text-ink ring-slate-200 hover:bg-slate-100"}`}
+          >
+            {e.name}
+            {e.startsAt && <span className="ml-1.5 font-normal opacity-80">{e.startsAt.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}</span>}
+          </Link>
+        ))}
+        {allEvents.length > 0 && !isNew && (
+          <Link href="/admin?new=1" className="rounded-full border border-dashed border-slate-400 px-3 py-1.5 text-sm font-bold text-ink hover:bg-slate-100">+ New event</Link>
+        )}
+      </nav>
+
       <section className={card}>
-        <h2 className={h2}>Event</h2>
-        <EventForm defaults={{ name: event?.name ?? "", venue: event?.venue ?? "", startsAt }} />
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-base font-semibold">{event ? "Event details" : "New event"}</h2>
+          {isNew && allEvents.length > 0 && <Link href="/admin" className="text-sm underline">Cancel</Link>}
+        </div>
+        <EventForm key={event?.id ?? "new"} eventId={event?.id ?? ""} defaults={{ name: event?.name ?? "", venue: event?.venue ?? "", startsAt }} />
       </section>
 
       {event && (
@@ -112,20 +135,20 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
 
           <section className={card}>
             <h2 className={h2}>Add a guest</h2>
-            <AddGuestForm />
+            <AddGuestForm key={event.id} eventId={event.id} />
           </section>
 
           <section className={card}>
             <h2 className={h2}>Import a guest list</h2>
-            <ImportForm />
+            <ImportForm key={event.id} eventId={event.id} />
           </section>
 
           <section className={card}>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-base font-semibold">Guests ({guests.length})</h2>
               <div className="flex flex-wrap items-start gap-3">
-                <form className="flex gap-2"><input name="q" defaultValue={q} placeholder="Search" className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm" /></form>
-                <EmailAllButton pending={unsent} />
+                <form className="flex gap-2"><input type="hidden" name="event" value={event.id} /><input name="q" defaultValue={q} placeholder="Search" className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm" /></form>
+                <EmailAllButton key={event.id} eventId={event.id} pending={unsent} />
               </div>
             </div>
             <div className="overflow-x-auto">
