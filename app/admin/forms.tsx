@@ -75,7 +75,7 @@ export function WhatsAppButton({ id, href, shared }: { id: string; href: string 
       onClick={() => start(() => markWhatsappShared(id))}
       className={`rounded-md px-2 py-1 text-xs font-medium ${shared ? "bg-slate-100 text-slate-600" : "bg-emerald-600 text-white"}`}
     >
-      {shared ? "WhatsApp ✓" : "WhatsApp"}
+      {shared ? "Link ✓" : "WhatsApp link"}
     </a>
   );
 }

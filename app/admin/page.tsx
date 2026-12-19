@@ -14,6 +14,7 @@ import { scanLog, tickets } from "@/lib/schema";
 import { listValidatorRows } from "@/lib/validators";
 import { ticketUrl } from "@/lib/ticket";
 import { removeValidator, setVoid } from "./actions";
+import { SharePdfButton } from "./share-pdf";
 import { AddGuestForm, EmailAllButton, EmailOneButton, EventForm, ImportForm, InviteForm, WhatsAppButton } from "./forms";
 
 export const dynamic = "force-dynamic";
@@ -168,6 +169,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                         </td>
                         <td className="pr-3">
                           <div className="flex items-center gap-2">
+                            <SharePdfButton id={g.id} token={g.token} name={g.attendeeName} eventName={event.name} shared={!!g.whatsappSharedAt} />
                             <WhatsAppButton id={g.id} href={whatsappLink(g.phone, msg)} shared={!!g.whatsappSharedAt} />
                             {g.email && <EmailOneButton id={g.id} emailed={!!g.emailedAt} />}
                             <Link href={`/t/${g.token}`} target="_blank" className="text-xs underline">View QR</Link>
